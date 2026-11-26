@@ -1,130 +1,248 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>IMD Rainfall Explorer | YYYY-MM-DD Format</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-     <!-- link cdn file -->
-  <link rel="stylesheet" href="https://pyscript.net/alpha/pyscript.css" />
-  <script defer src="https://pyscript.net/alpha/pyscript.js"></script>
-    <style>
-        body { font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; height: 100vh; background: #f8fafc; }
-        .sidebar { width: 420px; padding: 20px; background: white; box-shadow: 2px 0 15px rgba(0,0,0,0.1); overflow-y: auto; z-index: 1000; }
-        #map { flex-grow: 1; }
-        .ui-card { background: #fff; border: 1px solid #e2e8f0; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
-        h2 { color: #1e40af; margin-top: 0; border-bottom: 2px solid #eff6ff; padding-bottom: 10px; }
-        label { display: block; font-weight: 600; margin-top: 12px; font-size: 13px; color: #475569; }
-        input, select { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
-        .date-row { display: flex; gap: 10px; }
-        button { width: 100%; padding: 12px; background: #2563eb; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; margin-top: 20px; }
-        button:hover { background: #1d4ed8; }
-        .results-table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 12px; }
-        .results-table th, .results-table td { border: 1px solid #f1f5f9; padding: 10px; text-align: center; }
-        .results-table th { background: #f8fafc; color: #64748b; }
-        .success-row { background: #f0fdf4; color: #166534; }
-        .fail-row { color: #94a3b8; font-style: italic; }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Survey GIS Dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: Arial, sans-serif; }
+    #map { height: 100%; width: 100%; background: #dce6ec; }
+    .panel {
+      position: absolute; z-index: 1000; top: 12px; left: 12px;
+      width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px);
+      overflow: auto; padding: 16px; border-radius: 12px;
+      background: rgba(255,255,255,.96); box-shadow: 0 8px 28px rgba(0,0,0,.25);
+    }
+    h2 { margin: 0 0 4px; color: #123a63; font-size: 19px; }
+    .sub { margin: 0 0 14px; color: #5c6873; font-size: 12px; }
+    label { display: block; margin: 10px 0 5px; color: #263746; font-size: 12px; font-weight: 700; }
+    select, button { width: 100%; min-height: 39px; border-radius: 7px; font-size: 14px; }
+    select { padding: 8px; border: 1px solid #b9c5d0; background: white; }
+    select:disabled { background: #eef2f5; color: #89949e; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+    button { border: 0; padding: 9px; cursor: pointer; font-weight: 700; }
+    #showButton { background: #1769aa; color: white; }
+    #clearButton { background: #e8eef3; color: #29465f; }
+    button:disabled { cursor: not-allowed; opacity: .55; }
+    #status { margin-top: 12px; padding: 10px; border-radius: 7px; font-size: 13px; background: #edf3f7; color: #334b5d; }
+    #status.available { background: #e5f6ea; color: #176b31; }
+    #status.nodata { background: #fde9e7; color: #9b281f; }
+    #status.loading { background: #fff4d6; color: #755300; }
+    .legend { margin-top: 12px; font-size: 12px; color: #435464; }
+    .line { display:inline-block; width: 22px; height: 4px; margin-right: 7px; vertical-align: middle; background:#32d35a; }
+    .survey-label { background: transparent; border: 0; box-shadow: none; color: white; font-weight: 700; text-shadow: -1px -1px 2px #000, 1px 1px 2px #000; }
+    .leaflet-tooltip.survey-label:before { display: none; }
+    @media (max-width: 600px) { .panel { top: 8px; left: 8px; width: calc(100% - 16px); max-height: 52%; } }
+  </style>
 </head>
 <body>
-<div class="sidebar">
-    <h2>IMD Data Portal</h2>
-    <div class="ui-card">
-        <label>Select Date Range (YYYY-MM-DD)</label>
-        <div class="date-row">
-            <input type="date" id="start" value="2026-04-01">
-            <input type="date" id="end" value="2026-04-01">
-        </div>
+  <div class="panel">
+    <h2>Survey Dashboard</h2>
+    <p class="sub">State → District → Mandal → Village → Survey number</p>
 
-        <label>District Selection</label>
-        <input type="text" id="searchBox" placeholder="Quick search district..." onkeyup="filterItems()">
-        <select id="districtSelect" size="10" onchange="zoomToDistrict()">
-            {% for d in districts %}
-            <option value="{{ d }}">{{ d }}</option>
-            {% endfor %}
-        </select>
+    <label for="state">State</label>
+    <select id="state"><option value="">Loading...</option></select>
 
-        <button onclick="runAnalysis()">Search PDFs</button>
+    <label for="district">District</label>
+    <select id="district" disabled><option value="">Select district</option></select>
+
+    <label for="mandal">Mandal / Tehsil</label>
+    <select id="mandal" disabled><option value="">Select mandal</option></select>
+
+    <label for="village">Village</label>
+    <select id="village" disabled><option value="">Select village</option></select>
+
+    <label for="survey">Survey number</label>
+    <select id="survey" disabled><option value="">All survey numbers</option></select>
+
+    <div class="actions">
+      <button id="showButton" type="button" disabled>Show boundary</button>
+      <button id="clearButton" type="button">Clear map</button>
     </div>
 
-    <table class="results-table" id="resTable" style="display:none">
-        <thead>
-            <tr><th>Date</th><th>Act</th><th>Norm</th><th>% Dep</th><th>Cat</th></tr>
-        </thead>
-        <tbody id="resBody"></tbody>
-    </table>
-</div>
+    <div id="status">Loading CSV data...</div>
+    <div class="legend"><span class="line"></span>Survey parcel boundary</div>
+  </div>
 
-<div id="map"></div>
+  <div id="map"></div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-    let map = L.map('map').setView([22.97, 78.65], 5);
-    L.tileLayer('https://{s}.tile.osm.org/{z}/{x}/{y}.png').addTo(map);
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map', { preferCanvas: true }).setView([17.43, 78.06], 12);
+    const imagery = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 20, attribution: 'Tiles &copy; Esri' }
+    ).addTo(map);
+    const streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 20, attribution: '&copy; OpenStreetMap contributors'
+    });
+    L.control.layers({ 'Satellite': imagery, 'OpenStreetMap': streets }).addTo(map);
+    L.control.scale({ imperial: false }).addTo(map);
 
-    let indiaLayer;
-    fetch('/get_map_data')
-        .then(r => r.json())
-        .then(data => {
-            indiaLayer = L.geoJSON(data, {
-                style: { color: "#3b82f6", weight: 1, fillOpacity: 0.05 },
-                onEachFeature: (f, l) => l.bindPopup(`<b>${f.properties.district}</b>`)
-            }).addTo(map);
-        });
+    const ids = ['state', 'district', 'mandal', 'village', 'survey'];
+    const elements = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
+    const statusBox = document.getElementById('status');
+    const showButton = document.getElementById('showButton');
+    let parcelLayer = null;
 
-    function filterItems() {
-        let q = document.getElementById('searchBox').value.toUpperCase();
-        let options = document.getElementById('districtSelect').options;
-        for (let opt of options) opt.style.display = opt.text.toUpperCase().includes(q) ? "" : "none";
+    function status(message, kind = '') {
+      statusBox.textContent = message;
+      statusBox.className = kind;
     }
 
-    function zoomToDistrict() {
-        let target = document.getElementById('districtSelect').value.split(" (")[0].toUpperCase();
-        indiaLayer.eachLayer(l => {
-            if (l.feature.properties.district.toUpperCase() === target) {
-                map.fitBounds(l.getBounds());
-                l.setStyle({ fillOpacity: 0.3, fillColor: "#2563eb" });
-                l.openPopup();
-            } else {
-                l.setStyle({ fillOpacity: 0.05, fillColor: "#3b82f6" });
-            }
-        });
+    function resetSelect(id, text, disabled = true) {
+      const select = elements[id];
+      select.innerHTML = `<option value="">${text}</option>`;
+      select.disabled = disabled;
     }
 
-    async function runAnalysis() {
-        const body = document.getElementById('resBody');
-        const payload = {
-            startDate: document.getElementById('start').value,
-            endDate: document.getElementById('end').value,
-            district: document.getElementById('districtSelect').value
-        };
-        
-        if(!payload.district) return alert("Please select a district.");
-
-        document.getElementById('resTable').style.display = "table";
-        body.innerHTML = "<tr><td colspan='5'>Scanning files...</td></tr>";
-
-        const resp = await fetch('/search_range', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(payload)
-        });
-        
-        const data = await resp.json();
-        body.innerHTML = "";
-        
-        data.results.forEach(r => {
-            let tr = document.createElement('tr');
-            if(r.found) {
-                tr.className = "success-row";
-                // Show values for: Daily Actual, Daily Normal, Daily % Dep, Daily Cat
-                tr.innerHTML = `<td>${r.date}</td><td>${r.data[0]}</td><td>${r.data[1]}</td><td>${r.data[2]}</td><td>${r.data[3]}</td>`;
-            } else {
-                tr.className = "fail-row";
-                tr.innerHTML = `<td>${r.date}</td><td colspan="4">File Not Found</td>`;
-            }
-            body.appendChild(tr);
-        });
+    function encode(params) {
+      return new URLSearchParams(params).toString();
     }
-</script>
+
+    async function getJSON(url) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Server error ${response.status}`);
+      return response.json();
+    }
+
+    async function fillSelect(id, level, params, placeholder, autoSelectSingle = true) {
+      const select = elements[id];
+      resetSelect(id, 'Loading...', true);
+      const data = await getJSON(`/api/options?${encode({ level, ...params })}`);
+      select.innerHTML = `<option value="">${placeholder}</option>`;
+      data.values.forEach(value => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = value;
+        select.appendChild(option);
+      });
+      select.disabled = data.values.length === 0;
+      if (autoSelectSingle && data.values.length === 1) {
+        select.value = data.values[0];
+        select.dispatchEvent(new Event('change'));
+      }
+      return data.values;
+    }
+
+    function selectedParams(includeSurvey = true) {
+      const params = {
+        state: elements.state.value,
+        district: elements.district.value,
+        mandal: elements.mandal.value,
+        village: elements.village.value
+      };
+      if (includeSurvey) params.survey = elements.survey.value;
+      return params;
+    }
+
+    function clearMap() {
+      if (parcelLayer) {
+        map.removeLayer(parcelLayer);
+        parcelLayer = null;
+      }
+    }
+
+    elements.state.addEventListener('change', async () => {
+      resetSelect('district', 'Select district');
+      resetSelect('mandal', 'Select mandal');
+      resetSelect('village', 'Select village');
+      resetSelect('survey', 'All survey numbers');
+      showButton.disabled = true;
+      clearMap();
+      if (!elements.state.value) return;
+      await fillSelect('district', 'district', { state: elements.state.value }, 'Select district');
+    });
+
+    elements.district.addEventListener('change', async () => {
+      resetSelect('mandal', 'Select mandal');
+      resetSelect('village', 'Select village');
+      resetSelect('survey', 'All survey numbers');
+      showButton.disabled = true;
+      clearMap();
+      if (!elements.district.value) return;
+      await fillSelect('mandal', 'mandal', {
+        state: elements.state.value, district: elements.district.value
+      }, 'Select mandal');
+    });
+
+    elements.mandal.addEventListener('change', async () => {
+      resetSelect('village', 'Select village');
+      resetSelect('survey', 'All survey numbers');
+      showButton.disabled = true;
+      clearMap();
+      if (!elements.mandal.value) return;
+      await fillSelect('village', 'village', {
+        state: elements.state.value, district: elements.district.value, mandal: elements.mandal.value
+      }, 'Select village', false);
+      status('Select a village to load its survey numbers.');
+    });
+
+    elements.village.addEventListener('change', async () => {
+      resetSelect('survey', 'All survey numbers');
+      clearMap();
+      showButton.disabled = !elements.village.value;
+      if (!elements.village.value) return;
+      const values = await fillSelect('survey', 'survey', selectedParams(false), 'All survey numbers', false);
+      showButton.disabled = false;
+      status(`${values.length.toLocaleString()} survey records available for ${elements.village.value}.`, 'available');
+    });
+
+    showButton.addEventListener('click', async () => {
+      if (!elements.village.value) {
+        status('Select State, District, Mandal and Village.', 'nodata');
+        return;
+      }
+      showButton.disabled = true;
+      status('Loading survey boundary...', 'loading');
+      try {
+        const data = await getJSON(`/api/parcels?${encode(selectedParams(true))}`);
+        clearMap();
+        if (!data.features || data.features.length === 0) {
+          status('No data available for this selection.', 'nodata');
+          return;
+        }
+        parcelLayer = L.geoJSON(data, {
+          style: { color: '#32d35a', weight: 3, opacity: 1, fillColor: '#32d35a', fillOpacity: 0.08 },
+          onEachFeature(feature, layer) {
+            const p = feature.properties;
+            const popup = `<b>State:</b> ${p.state}<br><b>District:</b> ${p.district}<br>` +
+              `<b>Mandal:</b> ${p.mandal}<br><b>Village:</b> ${p.village}<br>` +
+              `<b>Survey No:</b> ${p.survey_no}`;
+            layer.bindPopup(popup);
+            layer.bindTooltip(String(p.survey_no || 'No Data'), {
+              permanent: true, direction: 'center', className: 'survey-label'
+            });
+          }
+        }).addTo(map);
+        const bounds = parcelLayer.getBounds();
+        if (bounds.isValid()) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 18 });
+        if (data.count === 1) parcelLayer.eachLayer(layer => layer.openPopup());
+        status(`${data.count.toLocaleString()} parcel${data.count === 1 ? '' : 's'} displayed.`, 'available');
+      } catch (error) {
+        status(`Unable to load data: ${error.message}`, 'nodata');
+      } finally {
+        showButton.disabled = false;
+      }
+    });
+
+    document.getElementById('clearButton').addEventListener('click', () => {
+      clearMap();
+      status('Map cleared. Select a village or survey number.');
+    });
+
+    async function start() {
+      try {
+        const health = await getJSON('/health');
+        await fillSelect('state', 'state', {}, 'Select state');
+        status(`${health.records.toLocaleString()} survey records connected across ${health.villages.toLocaleString()} villages.`, 'available');
+      } catch (error) {
+        status(`Startup error: ${error.message}. Run this page through app.py.`, 'nodata');
+      }
+    }
+    start();
+  </script>
 </body>
 </html>
