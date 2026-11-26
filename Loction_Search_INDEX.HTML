@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Location Search Portal</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    font-family:Arial, Helvetica, sans-serif;
+}
+
+.header{
+    background:#0b5394;
+    color:white;
+    padding:15px;
+    text-align:center;
+    font-size:22px;
+    font-weight:bold;
+}
+
+.search-panel{
+    padding:10px;
+    background:#f5f5f5;
+    display:flex;
+    gap:10px;
+}
+
+#searchInput{
+    flex:1;
+    padding:12px;
+    font-size:16px;
+    border:1px solid #ccc;
+    border-radius:5px;
+}
+
+button{
+    padding:12px 20px;
+    background:#0b5394;
+    color:white;
+    border:none;
+    border-radius:5px;
+    cursor:pointer;
+    font-size:16px;
+}
+
+button:hover{
+    background:#073763;
+}
+
+#map{
+    width:100%;
+    height:80vh;
+}
+
+.info{
+    padding:10px;
+    background:#ffffff;
+    border-top:1px solid #ddd;
+    font-size:14px;
+}
+
+.success{
+    color:green;
+    font-weight:bold;
+}
+
+.error{
+    color:red;
+    font-weight:bold;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="header">
+🌍 Location Search GIS Portal
+</div>
+
+<div class="search-panel">
+
+<input
+type="text"
+id="searchInput"
+placeholder="Enter Address, Village, City, Pincode, Landmark"/>
+
+<button onclick="searchLocation()">
+Search
+</button>
+
+</div>
+
+<div id="map"></div>
+
+<div class="info" id="result">
+Search a location...
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+
+const apiKey = "f4b1eb3158444fd787dcbe2559e461c8";
+
+let map = L.map('map').setView([20.5937,78.9629],5);
+
+L.tileLayer(
+'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+{
+maxZoom:22,
+attribution:'© OpenStreetMap Contributors'
+}
+).addTo(map);
+
+let marker;
+
+async function searchLocation(){
+
+let searchText =
+document.getElementById("searchInput").value;
+
+if(searchText.trim()===""){
+alert("Enter location");
+return;
+}
+
+let url =
+`https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(searchText)}&apiKey=${apiKey}`;
+
+try{
+
+const response = await fetch(url);
+
+const data = await response.json();
+
+if(data.features.length===0){
+
+document.getElementById("result").innerHTML=
+"<span class='error'>Location not found</span>";
+
+return;
+}
+
+let feature = data.features[0];
+
+let lat = feature.properties.lat;
+let lon = feature.properties.lon;
+
+let address =
+feature.properties.formatted;
+
+if(marker){
+map.removeLayer(marker);
+}
+
+marker = L.marker([lat,lon])
+.addTo(map)
+.bindPopup(address)
+.openPopup();
+
+map.setView([lat,lon],18);
+
+document.getElementById("result").innerHTML=
+`
+<span class="success">Location Found</span><br><br>
+
+<b>Address:</b> ${address}<br>
+
+<b>Latitude:</b> ${lat}<br>
+
+<b>Longitude:</b> ${lon}
+`;
+
+}
+catch(error){
+
+console.error(error);
+
+document.getElementById("result").innerHTML=
+"<span class='error'>Error searching location</span>";
+
+}
+
+}
+
+map.on('click',async function(e){
+
+let lat=e.latlng.lat;
+let lon=e.latlng.lng;
+
+let url=
+`https://api.geoapify.com/v1/geocode/reverse?lat=${lat}&lon=${lon}&apiKey=${apiKey}`;
+
+try{
+
+const response=await fetch(url);
+
+const data=await response.json();
+
+let address="No Address Found";
+
+if(data.features.length>0){
+address=data.features[0].properties.formatted;
+}
+
+if(marker){
+map.removeLayer(marker);
+}
+
+marker=L.marker([lat,lon])
+.addTo(map)
+.bindPopup(address)
+.openPopup();
+
+document.getElementById("result").innerHTML=
+`
+<b>Reverse Geocoding Result</b><br><br>
+
+<b>Address:</b> ${address}<br>
+
+<b>Latitude:</b> ${lat}<br>
+
+<b>Longitude:</b> ${lon}
+`;
+
+}
+catch(err){
+console.log(err);
+}
+
+});
+
+</script>
+
+</body>
+</html>
